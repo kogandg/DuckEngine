@@ -109,7 +109,7 @@ TEST_CASE("Rough BxDFs: Pdf and Evaluate match what Sample returns", "[microface
         {
             continue; // below or grazing
         }
-        const auto sample = bsdf.Sample(view, sampler.Get1D(), sampler.Get2D());
+        const auto sample = bsdf.Sample(view, sampler.Get1D(SampleUse::BsdfLobe), sampler.Get2D(SampleUse::BsdfDir));
         if (!sample)
         {
             continue; // a lost sample: reflected below the surface
@@ -143,7 +143,8 @@ TEST_CASE("Rough BxDFs: Pdf integrates to the chance that Sample succeeds", "[mi
         int survived = 0;
         for (int i = 0; i < Count; i++)
         {
-            survived += bsdf.Sample(wo, sampler.Get1D(), sampler.Get2D()).has_value() ? 1 : 0;
+            const auto sample = bsdf.Sample(wo, sampler.Get1D(SampleUse::BsdfLobe), sampler.Get2D(SampleUse::BsdfDir));
+            survived += sample.has_value() ? 1 : 0;
         }
 
         // the pdf over every direction, on a fine (cos theta, phi) grid. refraction into glass is too peaked to
@@ -199,7 +200,7 @@ TEST_CASE("Rough white BxDFs never add light, and lose little when nearly smooth
     for (int i = 0; i < Count; i++)
     {
         const Vec3 wo = RandomViewDirection(random);
-        const auto sample = bsdf.Sample(wo, sampler.Get1D(), sampler.Get2D());
+        const auto sample = bsdf.Sample(wo, sampler.Get1D(SampleUse::BsdfLobe), sampler.Get2D(SampleUse::BsdfDir));
         if (!sample)
         {
             continue; // lost: carries 0
@@ -215,4 +216,4 @@ TEST_CASE("Rough white BxDFs never add light, and lose little when nearly smooth
     {
         CHECK(average > 0.99);
     }
-}
+}

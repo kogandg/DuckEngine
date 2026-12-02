@@ -52,11 +52,11 @@ namespace Duck::RayTraceCpu
         {
             const Spectrum base = FromRgb(BaseColorAt(hit.Point));
             const GgxDistribution distribution{GgxDistribution::AlphaFromRoughness(Roughness)};
-            if (Choose(Metallic, sampler))
+            if (Choose(Metallic, sampler, SampleUse::MaterialMetallic))
             {
                 return Bsdf(hit.Normal, ConductorBxDF{.F0 = base, .Distribution = distribution});
             }
-            if (Choose(Transmission, sampler))
+            if (Choose(Transmission, sampler, SampleUse::MaterialTransmission))
             {
                 return Bsdf(hit.Normal, DielectricBxDF{.Eta = hit.FrontFace ? Ior : 1.0f / Ior,
                                                        .Tint = base,
@@ -121,9 +121,9 @@ namespace Duck::RayTraceCpu
         }
 
         // true with probability chance. 0 and 1 need no random number
-        static bool Choose(float chance, ISampler& sampler)
+        static bool Choose(float chance, ISampler& sampler, SampleUse use)
         {
-            return chance >= 1.0f || (chance > 0.0f && sampler.Get1D() < chance);
+            return chance >= 1.0f || (chance > 0.0f && sampler.Get1D(use) < chance);
         }
     };
 

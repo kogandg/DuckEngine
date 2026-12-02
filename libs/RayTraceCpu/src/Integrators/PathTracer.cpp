@@ -7,8 +7,8 @@
 #include <Duck/RayTraceCpu/Materials/Materials.h>
 #include <Duck/RayTraceCpu/Scene/Scene.h>
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 
 namespace Duck::RayTraceCpu
 {
@@ -41,7 +41,7 @@ namespace Duck::RayTraceCpu
         bool SurviveRoulette(Spectrum& throughput, float etaScale, ISampler& sampler)
         {
             const float survive = std::min(MaxComponent(throughput) * etaScale, 1.0f);
-            if (sampler.Get1D() >= survive)
+            if (sampler.Get1D(SampleUse::Roulette) >= survive)
             {
                 return false;
             }
@@ -59,8 +59,10 @@ namespace Duck::RayTraceCpu
 
         PrevVertex prev;
 
-        for (int depth = 0; ; depth++)
+        for (int depth = 0;; depth++)
         {
+            sampler.StartBounce(depth);
+
             // finish paths of length depth: whatever this ray sees
             const auto hit = scene.ClosestHit(ray, RayEpsilon, Infinity);
             if (!hit)
@@ -90,8 +92,8 @@ namespace Duck::RayTraceCpu
                                      [&](const Vec3& wi) { return bsdf.Pdf(wo, wi); });
             }
 
-            const float uc = sampler.Get1D();
-            const auto sample = bsdf.Sample(wo, uc, sampler.Get2D());
+            const float uc = sampler.Get1D(SampleUse::BsdfLobe);
+            const auto sample = bsdf.Sample(wo, uc, sampler.Get2D(SampleUse::BsdfDir));
             if (!sample)
             {
                 break;

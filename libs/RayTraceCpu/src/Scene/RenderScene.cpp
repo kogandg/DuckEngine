@@ -302,7 +302,7 @@ namespace Duck::RayTraceCpu
 
     LightSample RenderScene::SampleAreaLight(int lightIndex, const Vec3& point, ISampler& sampler) const
     {
-        const AreaSample surface = SampleAreaLightSurface(lightIndex, sampler.Get2D());
+        const AreaSample surface = SampleAreaLightSurface(lightIndex, sampler.Get2D(SampleUse::LightPoint));
 
         const Vec3 toLight = surface.Point - point;
         const float distanceSquared = glm::dot(toLight, toLight);

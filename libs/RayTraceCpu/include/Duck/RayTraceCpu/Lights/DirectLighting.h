@@ -52,7 +52,7 @@ namespace Duck::RayTraceCpu
             total += ShadowedContribution(scene, hit, SampleLight(light, hit.Point, sampler), brdf);
         }
 
-        if (const auto choice = scene.ChooseAreaLight(sampler.Get1D()))
+        if (const auto choice = scene.ChooseAreaLight(sampler.Get1D(SampleUse::LightChoice)))
         {
             const LightSample sample = scene.SampleAreaLight(choice->Index, hit.Point, sampler);
             if (sample.Pdf > 0.0f)

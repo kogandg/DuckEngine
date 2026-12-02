@@ -47,7 +47,7 @@ TEST_CASE("White BxDFs keep all the light", "[bsdf][furnace]")
         const Vec3 normal = RandomUnitVector(random);
         const Bsdf bsdf(normal, bxdf);
         const Vec3 wo = RandomDirectionAbove(normal, random);
-        const auto sample = bsdf.Sample(wo, sampler.Get1D(), sampler.Get2D());
+        const auto sample = bsdf.Sample(wo, sampler.Get1D(SampleUse::BsdfLobe), sampler.Get2D(SampleUse::BsdfDir));
         REQUIRE(sample.has_value());
 
         const float cosine = std::abs(glm::dot(sample->Wi, normal));
@@ -69,7 +69,7 @@ TEST_CASE("BxDF Pdf and Evaluate match what Sample returns", "[bsdf][mis]")
         const Vec3 normal = RandomUnitVector(random);
         const Bsdf bsdf(normal, bxdf);
         const Vec3 wo = RandomDirectionAbove(normal, random);
-        const auto sample = bsdf.Sample(wo, sampler.Get1D(), sampler.Get2D());
+        const auto sample = bsdf.Sample(wo, sampler.Get1D(SampleUse::BsdfLobe), sampler.Get2D(SampleUse::BsdfDir));
         REQUIRE(sample.has_value());
         if (sample->IsSpecular())
         {
@@ -126,7 +126,7 @@ TEST_CASE("White glTF materials keep all the light", "[bsdf][material]")
         for (int i = 0; i < 200; i++)
         {
             const Bsdf bsdf = material.GetBsdf(hit, sampler); // picks metal, glass or coated plastic
-            const auto sample = bsdf.Sample(wo, sampler.Get1D(), sampler.Get2D());
+            const auto sample = bsdf.Sample(wo, sampler.Get1D(SampleUse::BsdfLobe), sampler.Get2D(SampleUse::BsdfDir));
             CAPTURE(material.Metallic, material.Transmission, material.Ior, material.Specular);
             REQUIRE(sample.has_value());
             REQUIRE_THAT(Throughput(*sample, hit.Normal), WithinAbs(1.0f, 1e-4f));

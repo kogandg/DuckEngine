@@ -6,15 +6,15 @@
 #include <Duck/Platform/Application.h>
 #include <Duck/RayTraceCpu/BackgroundRenderer.h>
 #include <Duck/RayTraceCpu/Camera.h>
-#include <Duck/RayTraceCpu/Integrators/CostIntegrator.h>
 #include <Duck/RayTraceCpu/Film.h>
+#include <Duck/RayTraceCpu/Integrators/CostIntegrator.h>
 #include <Duck/RayTraceCpu/Integrators/NormalIntegrator.h>
 #include <Duck/RayTraceCpu/Integrators/PathTracer.h>
-#include <Duck/RayTraceCpu/RayStats.h>
-#include <Duck/RayTraceCpu/Scene/RenderScene.h>
-#include <Duck/RayTraceCpu/Sampler.h>
-#include <Duck/RayTraceCpu/Scene/Scene.h>
 #include <Duck/RayTraceCpu/Integrators/WhittedIntegrator.h>
+#include <Duck/RayTraceCpu/RayStats.h>
+#include <Duck/RayTraceCpu/Sampler.h>
+#include <Duck/RayTraceCpu/Scene/RenderScene.h>
+#include <Duck/RayTraceCpu/Scene/Scene.h>
 #include <Duck/VkCore/CpuFramebufferPresenter.h>
 #include <Duck/VkCore/FrameContext.h>
 #include <Duck/VkCore/Swapchain.h>
@@ -41,6 +41,14 @@ namespace
         const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
         return hardware > 1 ? hardware - 1 : 1;
     }
+
+    enum class View
+    {
+        Live,
+        Snapshot,
+        Split,
+        Difference,
+    };
 }
 
 class RaytracerApp : public Application
@@ -92,7 +100,7 @@ protected:
         {
             return;
         }
-        presenter.Present(*frame, display);
+        presenter.Present(*frame, Compose());
         frames.EndFrame();
     }
 
@@ -180,6 +188,19 @@ private:
             changed = true;
         }
 
+        if (input.WasPressed(Key::C))
+        {
+            snapshot = display;
+            hasSnapshot = true;
+            snapshotLabel = std::format("{} / {} / {} @ {} passes", scenes[currentScene].Name,
+                                        integrators[currentIntegrator]->Name(), samplers[currentSampler]->Name(),
+                                        renderer.GetProgress().Passes);
+        }
+        if (input.WasPressed(Key::V) && hasSnapshot)
+        {
+            view = static_cast<View>((static_cast<int>(view) + 1) % 4);
+        }
+
         if (changed)
         {
             Log::Info("{} with {} ({} sampler)", scenes[currentScene].Name, integrators[currentIntegrator]->Name(),
@@ -252,11 +273,67 @@ private:
             std::format("Geometry    {} spheres  {} quads  {} triangles  {} delta lights  {} area lights  {} instances",
                         spheres, quads, triangles, built.GetLights().size(), built.GetAreaLights().size(),
                         built.GetInstances().size()),
+            std::format("View        {}  [V]   capture [C]", ViewName(view)),
+            std::format("Snapshot    {}", hasSnapshot ? snapshotLabel : "none"),
         };
         Console::SetStatus(lines);
 
         statusSeconds = 0.0f;
         statusFrames = 0;
+    }
+
+    // what to present: the live image, the snapshot, or a mix of the two
+    const Framebuffer& Compose()
+    {
+        if (!hasSnapshot || view == View::Live)
+        {
+            return display;
+        }
+        if (view == View::Snapshot)
+        {
+            return snapshot;
+        }
+
+        const auto channel = [](Rgba8 c, int i) { return static_cast<int>((c >> (8 * i)) & 0xFFu); };
+        for (int y = 0; y < FilmHeight; y++)
+        {
+            for (int x = 0; x < FilmWidth; x++)
+            {
+                const Rgba8 a = display[x, y];
+                const Rgba8 b = snapshot[x, y];
+                if (view == View::Split)
+                {
+                    const int middle = FilmWidth / 2;
+                    shown[x, y] = x == middle ? PackRgba8(255, 255, 0) : (x < middle ? a : b);
+                }
+                else
+                {
+                    // amplified so small differences show. this compares the 8-bit display images, so it's for
+                    // seeing where they differ, not for measuring by how much
+                    constexpr int Gain = 8;
+                    const auto diff = [&](int i)
+                    { return static_cast<uint8_t>(std::min(255, Gain * std::abs(channel(a, i) - channel(b, i)))); };
+                    shown[x, y] = PackRgba8(diff(0), diff(1), diff(2));
+                }
+            }
+        }
+        return shown;
+    }
+
+    std::string ViewName(View view)
+    {
+        switch (view)
+        {
+        case View::Live:
+            return "Live";
+        case View::Snapshot:
+            return "Snapshot";
+        case View::Split:
+            return "Split";
+        case View::Difference:
+            return "Difference";
+        }
+        return "";
     }
 
     float statusSeconds = 0.0f;
@@ -270,6 +347,12 @@ private:
     CpuFramebufferPresenter presenter;
 
     Framebuffer display;
+
+    Framebuffer snapshot{FilmWidth, FilmHeight};
+    Framebuffer shown{FilmWidth, FilmHeight};
+    bool hasSnapshot = false;
+    std::string snapshotLabel;
+    View view = View::Live;
 
     std::vector<TestScene> scenes;
     std::vector<std::shared_ptr<const RenderScene>> builtScenes;

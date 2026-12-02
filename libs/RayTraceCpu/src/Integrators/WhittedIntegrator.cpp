@@ -22,6 +22,8 @@ namespace Duck::RayTraceCpu
 
         for (int depth = 0; depth <= maxDepth; depth++)
         {
+            sampler.StartBounce(depth);
+
             const auto hit = scene.ClosestHit(ray, RayEpsilon, Infinity);
             if (!hit)
             {
@@ -45,8 +47,8 @@ namespace Duck::RayTraceCpu
 
             // continue along one smooth branch. picking a diffuse part ends the path: the light it reflects was
             // already added above, so it counts as a branch that carries nothing further
-            const float uc = sampler.Get1D();
-            const Vec2 u = sampler.Get2D();
+            const float uc = sampler.Get1D(SampleUse::BsdfLobe);
+            const Vec2 u = sampler.Get2D(SampleUse::BsdfDir);
             const auto sample = bsdf.Sample(wo, uc, u);
             if (!sample || !sample->IsSpecular())
             {

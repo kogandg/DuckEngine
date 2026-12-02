@@ -134,3 +134,46 @@ TEST_CASE("Next event estimation and BSDF sampling agree on glossy surfaces", "[
     CHECK_THAT(average.y, WithinRel(expected.y, 0.02f));
     CHECK_THAT(average.z, WithinRel(expected.z, 0.02f));
 }
+TEST_CASE("Path tracer depth counts scattering events like pbrt's maxdepth", "[pathtracer][depth]")
+{
+    // camera -> diffuse floor -> sky. depth 0 only sees emitters directly, so the floor is black. depth 1 lets
+    // the floor scatter once, and the escaping ray still has to collect the sky: every sample is exactly albedo
+    Scene scene = FurnaceScene();
+    scene.Quads = {Floor(scene.AddMaterial(GltfMaterial::Lambert(Vec3(0.5f))))};
+    const Camera camera = LookDown({0.0f, 1.0f, 0.0f}, 30.0f);
+
+    PathTracer depth0(0);
+    CheckAllPixels(Render(depth0, scene, camera, 9, 4), Vec3(0.0f), 0.0f);
+
+    PathTracer depth1(1);
+    CheckAllPixels(Render(depth1, scene, camera, 9, 4), Vec3(0.5f), 1e-5f);
+}
+
+TEST_CASE("Path tracer depth 0 still shows emitters the camera sees", "[pathtracer][depth][emission]")
+{
+    Scene scene = DarkScene();
+    scene.Quads = {Floor(scene.AddMaterial(GltfMaterial::Emissive(Vec3(2.0f, 1.0f, 0.5f))))};
+    PathTracer depth0(0);
+    CheckAllPixels(Render(depth0, scene, LookDown({0.0f, 1.0f, 0.0f}, 30.0f)), Vec3(2.0f, 1.0f, 0.5f), 1e-6f);
+}
+
+TEST_CASE("At the last bounce, NEE and BSDF sampling still agree", "[pathtracer][depth][emission][mis]")
+{
+    // at depth 1 the only light is direct. the BSDF ray from the last hit still has to be traced to find the
+    // lamps, or its share of the MIS weight goes missing and the NEE image comes out too dark
+    const GltfMaterial floor = GENERATE(GltfMaterial::Lambert(Vec3(0.5f)),
+                                        GltfMaterial::Metal(Vec3(0.9f, 0.6f, 0.3f), 0.3f));
+    Scene scene = DarkScene();
+    scene.Quads = {Floor(scene.AddMaterial(floor))};
+    AddTwoLamps(scene);
+    const Camera camera({0.0f, 3.0f, 2.5f}, {0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, 70.0f, 1.0f);
+
+    PathTracer withNee(1, true);
+    PathTracer bsdfOnly(1, false);
+    const Vec3 expected = AveragePixel(Render(bsdfOnly, scene, camera, 9, 32768));
+    const Vec3 average = AveragePixel(Render(withNee, scene, camera, 9, 2048));
+    REQUIRE(expected.x > 0.0f);
+    CHECK_THAT(average.x, WithinRel(expected.x, 0.02f));
+    CHECK_THAT(average.y, WithinRel(expected.y, 0.02f));
+    CHECK_THAT(average.z, WithinRel(expected.z, 0.02f));
+}

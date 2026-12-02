@@ -8,6 +8,19 @@
 
 namespace Duck::RayTraceCpu
 {
+    enum class SampleUse : uint32_t
+    {
+        Pixel,
+        //lens, time for depth of field and motion blur
+        MaterialMetallic,
+        MaterialTransmission,
+        LightChoice,
+        LightPoint,
+        BsdfLobe,
+        BsdfDir,
+        Roulette,
+    };
+
     // hand out the number for one sample of a pixel
     // not thread safe, every thread works with a clone
     class ISampler
@@ -19,8 +32,9 @@ namespace Duck::RayTraceCpu
 
         virtual void StartPixelSample(IVec2 pixel, int sampleIndex) = 0;
 
-        virtual float Get1D() = 0;
-        virtual Vec2 Get2D() = 0;
+        virtual void StartBounce(int depth) = 0;
+        virtual float Get1D(SampleUse use) = 0;
+        virtual Vec2 Get2D(SampleUse use) = 0;
 
         virtual Vec2 GetPixel2D() = 0;
 
@@ -41,16 +55,18 @@ namespace Duck::RayTraceCpu
             random.Seed(HashU64(pixelKey), HashU64(static_cast<uint64_t>(sampleIndex)));
         }
 
-        float Get1D() override { return random.NextFloat(); }
+        void StartBounce(int) override {}
 
-        Vec2 Get2D() override
+        float Get1D(SampleUse) override { return random.NextFloat(); }
+
+        Vec2 Get2D(SampleUse) override
         {
             const float u1 = random.NextFloat();
             const float u2 = random.NextFloat();
             return {u1, u2};
         }
 
-        Vec2 GetPixel2D() override { return Get2D(); }
+        Vec2 GetPixel2D() override { return Get2D(SampleUse::Pixel); }
 
         std::unique_ptr<ISampler> Clone() const override { return std::make_unique<IndependentSampler>(*this); }
 
@@ -129,20 +145,22 @@ namespace Duck::RayTraceCpu
                 (static_cast<uint64_t>(static_cast<uint32_t>(pixel.y)) << 32) | static_cast<uint32_t>(pixel.x);
             pixelHash = HashU64(pixelKey ^ HashU64(seed));
             index = static_cast<uint32_t>(sampleIndex);
-            dimension = 0;
+            bounce = 0;
         }
 
-        float Get1D() override
+        void StartBounce(int depth) override { bounce = static_cast<uint32_t>(depth); }
+
+        float Get1D(SampleUse use) override
         {
-            const uint64_t hash = NextDimensionHash();
+            const uint64_t hash = HashU64(pixelHash ^ HashU64((uint64_t(bounce) << 32) | uint32_t(use)));
             const uint32_t shuffled = SobolDetail::OwenScramble(index, static_cast<uint32_t>(hash));
             return SobolDetail::ToUnitFloat(
                 SobolDetail::OwenScramble(SobolDetail::Dimension0(shuffled), static_cast<uint32_t>(hash >> 32)));
         }
 
-        Vec2 Get2D() override
+        Vec2 Get2D(SampleUse use) override
         {
-            const uint64_t hash = NextDimensionHash();
+            const uint64_t hash = HashU64(pixelHash ^ HashU64((uint64_t(bounce) << 32) | uint32_t(use)));
             const uint64_t secondHash = HashU64(hash);
             const uint32_t shuffled = SobolDetail::OwenScramble(index, static_cast<uint32_t>(hash));
             const uint32_t x =
@@ -152,16 +170,16 @@ namespace Duck::RayTraceCpu
             return {SobolDetail::ToUnitFloat(x), SobolDetail::ToUnitFloat(y)};
         }
 
-        Vec2 GetPixel2D() override { return Get2D(); }
+        Vec2 GetPixel2D() override { return Get2D(SampleUse::Pixel); }
 
         std::unique_ptr<ISampler> Clone() const override { return std::make_unique<SobolSampler>(*this); }
 
     private:
-        uint64_t NextDimensionHash() { return HashU64(pixelHash + dimension++); }
+        //uint64_t NextDimensionHash() { return HashU64(pixelHash + dimension++); }
 
         uint64_t seed = 0;
         uint64_t pixelHash = 0;
         uint32_t index = 0;
-        uint32_t dimension = 0;
+        uint32_t bounce = 0;
     };
 }

@@ -233,12 +233,15 @@ TEST_CASE("AreaLightPdf matches the density light sampling picks the point with"
     const RenderScene built(scene);
 
     IndependentSampler sampler(3u);
+    Random random(4u);
     int checked = 0;
     for (int i = 0; i < 2000; i++)
     {
         sampler.StartPixelSample({i, 0}, 0);
-        const Vec3 point(sampler.Get1D() * 4.0f - 2.0f, 0.01f + sampler.Get1D() * 0.5f, sampler.Get1D() * 4.0f - 2.0f);
-        const auto choice = built.ChooseAreaLight(sampler.Get1D());
+        // a random shading point above the floor, then the same draws DirectLighting makes
+        const Vec3 point(random.NextFloat() * 4.0f - 2.0f, 0.01f + random.NextFloat() * 0.5f,
+                         random.NextFloat() * 4.0f - 2.0f);
+        const auto choice = built.ChooseAreaLight(sampler.Get1D(SampleUse::LightChoice));
         REQUIRE(choice);
         const LightSample sample = built.SampleAreaLight(choice->Index, point, sampler);
         if (sample.Pdf <= 0.0f)
